@@ -1,6 +1,6 @@
 {
  "label": "v1.1",
- "impl": "C:\\Users\\Usuario\\AppData\\Local\\Temp\\claude\\C--Documentos-Proyectos-WordLens\\df1e4b2c-e800-48a4-bba1-eab01d737186\\scratchpad\\baseline_v11",
+ "impl": "baseline_v1.1",
  "model": "maternion/ling-3.0-tiny:8b",
  "summary": {
   "lines": 50,

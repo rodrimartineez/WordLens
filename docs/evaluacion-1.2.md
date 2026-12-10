@@ -10,8 +10,8 @@ Todas las cifras de este documento se han **medido** en el equipo de desarrollo
 **Conjunto:** `tests/benchmark/exhaustive_cases.jsonl`, 50 subtítulos con 124
 unidades esperadas (anotadas a mano), más listas de propuestas *aceptables*
 (no cuentan) y *prohibidas* (palabras gramaticales, «have to», palabras sueltas
-de un modismo ya detectado, nombres, ruido de OCR). Incluye los ejemplos del
-enunciado, phrasal verbs, modismos, slang, colocaciones, nombres a principio
+de un modismo ya detectado, nombres, ruido de OCR). Incluye los ejemplos de
+referencia, phrasal verbs, modismos, slang, colocaciones, nombres a principio
 de frase, una línea en mayúsculas, un error de OCR («Tbe») y líneas sin
 vocabulario.
 
