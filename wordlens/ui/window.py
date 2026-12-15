@@ -21,7 +21,7 @@ import tkinter as tk
 import webbrowser
 from collections.abc import Callable
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter import font as tkfont
 
 from PIL import Image, ImageDraw, ImageTk
@@ -182,6 +182,7 @@ ERROR_ACTIONS = {
     "ollama_down": "Retry",
     "model_missing": "Download model…",
     "document": "Change document…",
+    "firetv": "Change Fire TV address…",
 }
 
 
@@ -869,8 +870,8 @@ class MainWindow:
         self.view = "main"
         p = self.px
         self.root.resizable(True, True)
-        self.root.minsize(p(860), p(660))
-        self.root.geometry(f"{p(1000)}x{p(690)}")
+        self.root.minsize(p(860), p(710))
+        self.root.geometry(f"{p(1000)}x{p(740)}")
         self.container.columnconfigure(1, weight=1)
         self.container.rowconfigure(0, weight=1)
 
@@ -922,6 +923,12 @@ class MainWindow:
             bg=GRADIENT, hover=GRADIENT_HOVER, font=("Segoe UI Semibold", 11), parent_bg=CARD, radius=11,
         )
         self.main_btn.pack()
+        # Un clic: sesión con el Fire TV y la ventana a la bandeja (ver capture/firetv.py).
+        self.firetv_btn = RoundButton(
+            card, "📺  Watch on Fire TV", self.start_firetv, width=inner_w - 34, height=40, scale=self.scale,
+            bg=SECONDARY, hover=SECONDARY_HOVER, fg=TEXT, font=("Segoe UI Semibold", 10), parent_bg=CARD, radius=11,
+        )
+        self.firetv_btn.pack(pady=(p(8), 0))
         self.hotkey_label = tk.Label(card, text="", bg=CARD, fg=SUBTLE, font=("Segoe UI", 8))
         self.hotkey_label.pack(pady=(p(8), 0))
 
@@ -1145,10 +1152,13 @@ class MainWindow:
         elif active:
             last = ", ".join(stats.last_added[:3])
             sel = self.app.capture_selection
-            where = f"Screen {sel.monitor.number}" if sel and sel.monitor else "the screen"
-            detail = f"Watching {where} for subtitles."
-            if last:
-                detail += f" Latest: {last}"
+            if s.capture_source == "firetv":
+                detail = stats.source_status or "Connecting to the Fire TV…"  # ya ocupa las dos líneas
+            else:
+                where = f"Screen {sel.monitor.number}" if sel and sel.monitor else "the screen"
+                detail = f"Watching {where} for subtitles."
+                if last:
+                    detail += f" Latest: {last}"
         elif status == "Stopped":
             detail = "Session ended. Review the words on the right, or start a new session."
         else:
@@ -1169,6 +1179,7 @@ class MainWindow:
         else:
             self.main_btn.update_button(text="▶  Start session", bg=GRADIENT, hover=GRADIENT_HOVER, fg="#FFFFFF",
                                         enabled=not busy)
+        self.firetv_btn.update_button(enabled=not active and not busy)
         locked = active or busy
         self.change_btn.update_button(enabled=not locked)
         combo_state = "disabled" if locked else "readonly"
@@ -1211,8 +1222,11 @@ class MainWindow:
             self.download_model()
         elif err.kind == "document":
             self.change_document()
+        elif err.kind == "firetv":
+            if self.ask_firetv_address(force=True):
+                self.start_firetv()
         else:
-            self.start_capture()
+            self.start_capture(source=self.settings.capture_source)
 
     def download_model(self) -> None:
         model = self.settings.ollama_model
@@ -1283,12 +1297,36 @@ class MainWindow:
         else:
             self.start_capture()
 
-    def start_capture(self) -> None:
+    def ask_firetv_address(self, force: bool = False) -> bool:
+        """IP del Fire TV: se pide la primera vez (o para cambiarla). True si hay una."""
+        s = self.settings
+        if s.firetv_address and not force:
+            return True
+        address = simpledialog.askstring(
+            "Fire TV",
+            "IP address of the Fire TV (Settings > My Fire TV > About > Network).\n"
+            "ADB debugging must be on (Developer options).",
+            initialvalue=s.firetv_address, parent=self.root,
+        )
+        if not address or not address.strip():
+            return False
+        s.firetv_address = address.strip()
+        save_settings(s)
+        return True
+
+    def start_firetv(self) -> None:
+        if self.ask_firetv_address():
+            self.start_capture(source="firetv")
+
+    def start_capture(self, source: str = "screen") -> None:
         if not self.settings.setup_complete:
             self.show()
             return
         if self._starting or self.app.state.is_active or self._download_client is not None:
             return
+        if self.settings.capture_source != source:
+            self.settings.capture_source = source
+            save_settings(self.settings)
         self._starting = True
         self.refresh()
 
@@ -1302,6 +1340,8 @@ class MainWindow:
                     self.refresh()
                     if not ok and self.app.last_error is not None:
                         self.show()  # que el error y su solución se vean
+                    elif ok and source == "firetv":
+                        self.hide()  # sigue en la bandeja: el PC ya no hace falta
                     self.check_ai_async()
 
                 self.call_soon(done)

@@ -15,5 +15,7 @@ winrt-Windows.Foundation.Collections>=3.2
 wordfreq>=3.1
 # Documento Word
 python-docx>=1.1
+# Subtítulos de YouTube para la fuente Fire TV
+yt-dlp>=2026.12.12
 # Icono de bandeja del sistema
 pystray>=0.19

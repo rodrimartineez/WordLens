@@ -10,11 +10,14 @@ Aquí se resuelve lo necesario para que la app instalada funcione sin terminal:
 
 from __future__ import annotations
 
+import ctypes
 import logging
 import os
 import shutil
 import subprocess
+import sys
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -70,6 +73,33 @@ def find_ollama() -> Path | None:
     return None
 
 
+@contextmanager
+def _own_environment():
+    """Entorno para arrancar Ollama sin las rutas de la app empaquetada.
+
+    PyInstaller añade su carpeta _internal al PATH y como carpeta de DLL. Ollama
+    (y su llama-server) lo heredaban y cargaban VCRUNTIME140*.dll de WordLens,
+    así que el instalador no podía actualizar esos archivos mientras Ollama
+    siguiera abierto.
+    """
+    bundle = getattr(sys, "_MEIPASS", None)
+    if not bundle:
+        yield None
+        return
+    env = dict(os.environ)
+    norm = os.path.normcase(os.path.normpath(bundle))
+    env["PATH"] = os.pathsep.join(
+        p for p in env.get("PATH", "").split(os.pathsep)
+        if p and not os.path.normcase(os.path.normpath(p)).startswith(norm)
+    )
+    kernel32 = ctypes.windll.kernel32
+    kernel32.SetDllDirectoryW(None)  # el proceso hijo no hereda la carpeta de DLL
+    try:
+        yield env
+    finally:
+        kernel32.SetDllDirectoryW(bundle)
+
+
 def launch_ollama() -> bool:
     """Arranca Ollama en segundo plano. Devuelve False si no está instalado.
 
@@ -81,17 +111,21 @@ def launch_ollama() -> bool:
         return False
     tray_app = exe.with_name("ollama app.exe")
     try:
-        if tray_app.exists():
-            subprocess.Popen([str(tray_app)], creationflags=DETACHED_PROCESS, close_fds=True)
-        else:
-            subprocess.Popen(
-                [str(exe), "serve"],
-                creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                close_fds=True,
-            )
+        with _own_environment() as env:
+            if tray_app.exists():
+                subprocess.Popen([str(tray_app)], creationflags=DETACHED_PROCESS, close_fds=True,
+                                 env=env, cwd=str(exe.parent))
+            else:
+                subprocess.Popen(
+                    [str(exe), "serve"],
+                    creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    close_fds=True,
+                    env=env,
+                    cwd=str(exe.parent),
+                )
     except OSError:
         log.exception("No se pudo arrancar Ollama")
         return False

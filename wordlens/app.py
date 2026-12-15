@@ -56,7 +56,7 @@ TRANSLATE_BATCH = 8  # ítems por petición (todos de la misma línea)
 class AppError:
     """Último error relevante para el usuario (la interfaz lo muestra con su acción)."""
 
-    kind: str  # "document" | "ollama_missing" | "ollama_down" | "model_missing" | "capture"
+    kind: str  # "document" | "ollama_missing" | "ollama_down" | "model_missing" | "capture" | "firetv"
     message: str
 
 
@@ -71,6 +71,7 @@ class SessionStats:
     added: int = 0  # candidatos nuevos para revisar en esta sesión
     last_added: list[str] = field(default_factory=list)
     phase: str = ""  # texto de progreso mientras se termina (FINISHING)
+    source_status: str = ""  # qué ve la fuente Fire TV ahora mismo (vacío con la de pantalla)
 
 
 class WordLensApp:
@@ -240,6 +241,11 @@ class WordLensApp:
                 return self._fail("document", f"Problem with the vocabulary document: {exc}")
             self.document_keys = {k for k in (entry_key(e, s.source_code) for e in existing) if k}
 
+            if s.capture_source == "firetv":
+                problem = self._firetv_problem()
+                if problem:
+                    return self._fail("firetv", problem)
+
             status = ollama_setup.check(self.client, s.ollama_model)
             if not status.ok:
                 kind = {
@@ -256,8 +262,9 @@ class WordLensApp:
             if not self.state.transition(AppState.CAPTURING):
                 return False
             stop = self._stop_event
+            capture = self._firetv_loop if s.capture_source == "firetv" else self._capture_loop
             self._threads = [
-                threading.Thread(target=self._capture_loop, args=(stop,), name="capture", daemon=True),
+                threading.Thread(target=capture, args=(stop,), name="capture", daemon=True),
                 threading.Thread(target=self._analyzer_loop, args=(stop,), name="analyzer", daemon=True),
             ]
             self._set_error(None)
@@ -555,6 +562,86 @@ class WordLensApp:
             capturer.close()
             ocr.close()
             log.info("Captura finalizada (%d capturas, %d OCR)", self.stats.frames, self.stats.ocr_runs)
+
+    def _firetv_problem(self) -> str | None:
+        """Al iniciar: ¿se llega al Fire TV? Mensaje para el usuario si no."""
+        from wordlens.capture.firetv import FireTv, FireTvError
+
+        s = self.settings
+        if not s.firetv_address.strip():
+            return "Set the IP address of the Fire TV."
+        try:
+            FireTv(s.firetv_address, s.adb_path).connect()
+        except FireTvError as exc:
+            return f"Can't reach the Fire TV at {s.firetv_address} ({exc}). Is it on, with ADB debugging enabled?"
+        return None
+
+    def _firetv_loop(self, stop: threading.Event) -> None:
+        """Fuente Fire TV: sigue el vídeo de YouTube que suena en el Fire TV.
+
+        Pensado para dejarlo encendido: si el Fire TV se apaga o no hay vídeo,
+        espera sin molestar y se reconecta solo. Cada consulta es un `dumpsys`
+        por ADB (sin capturas); los subtítulos se descargan una vez por vídeo.
+        """
+        from wordlens.capture.firetv import CaptionFollower, FireTv, FireTvError, YouTubeCaptions
+
+        s = self.settings
+        tv = FireTv(s.firetv_address, s.adb_path)
+        captions = YouTubeCaptions(self.lang)
+        follower: CaptionFollower | None = None
+        video: tuple[str, str] | None = None
+        connected = False
+        log.info("Fuente Fire TV: %s (adb: %s)", tv.serial, tv.adb)
+
+        def status(text: str) -> None:
+            if self.stats.source_status != text:
+                self.stats.source_status = text
+                self._emit_stats()
+
+        status("Connecting to the Fire TV…")
+        while not stop.is_set():
+            try:
+                if not connected:
+                    tv.connect()
+                    connected = True
+                    log.info("Fire TV conectado")
+                    self.notify("Connected to the Fire TV. Play a YouTube video with subtitles available.",
+                                key="firetv", every=3600)
+                playing = tv.now_playing()
+            except FireTvError as exc:
+                if connected:
+                    log.info("Fire TV desconectado: %s", exc)
+                else:
+                    log.debug("Fire TV no disponible: %s", exc)
+                    self.notify(f"Waiting for the Fire TV ({exc}).", key="firetv-down", every=86400)
+                connected = False
+                status("Fire TV not reachable (off or asleep?). Retrying…")
+                stop.wait(20)
+                continue
+            self.stats.frames += 1
+            if playing is None:
+                status("Waiting for a YouTube video on the Fire TV…")
+                stop.wait(3)
+                continue
+            title = playing.title if len(playing.title) <= 48 else playing.title[:47].rstrip() + "…"
+            if playing.video_key != video:
+                video = playing.video_key
+                status(f"Finding subtitles for “{title}”…")
+                try:
+                    follower = CaptionFollower(captions.lookup(playing.title, playing.channel))
+                except Exception:  # noqa: BLE001 - red / cambios de YouTube: se reintenta con el siguiente vídeo
+                    log.exception("No se pudieron obtener los subtítulos de «%s»", playing.title)
+                    follower = None
+                continue  # la búsqueda tarda: se vuelve a leer la posición
+            if follower is None or not follower.cues:
+                status(f"Now: “{title}”. No subtitles available for this video.")
+            else:
+                status(f"Now: “{title}”" + ("" if playing.playing else " (paused)"))
+            if follower is not None and follower.cues:
+                for text in follower.advance(playing.position):
+                    self._enqueue(SubtitleLine(text, "firetv", time.time()))
+            stop.wait(1 if playing.playing else 3)
+        log.info("Fuente Fire TV finalizada (%d consultas)", self.stats.frames)
 
     def resolve_capture_monitor(self) -> monitors.Selection:
         """Pantalla a capturar ahora mismo. Avisa al entrar o salir del modo de reserva."""

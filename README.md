@@ -45,6 +45,10 @@ No necesitas tener Microsoft Word. WordLens crea el documento `.docx` por su cue
 3. Al terminar, pulsa **Stop** (o `Ctrl + Shift + X`). WordLens termina de analizar y traducir lo que queda.
 4. Revisa el panel de vocabulario y pulsa ✓ en lo que quieras guardar y ✕ en lo que no.
 
+### YouTube en un Fire TV
+
+Pulsa **Watch on Fire TV**: la primera vez te pide la IP del Fire TV, empieza la sesión y la ventana se esconde en la bandeja. Hace falta tener activada la **Depuración ADB** en el Fire TV y `adb.exe` (Android platform-tools) en el PC. WordLens pregunta al Fire TV qué vídeo suena y por qué segundo va, descarga los subtítulos de ese vídeo de YouTube y te los va pasando según avanzas. No hace capturas. Funciona con la app oficial de YouTube y con SmartTube; los subtítulos de Netflix, Disney+ o Prime no son públicos.
+
 ## Cómo funciona por dentro
 
 ```text

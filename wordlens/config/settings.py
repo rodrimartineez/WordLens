@@ -59,6 +59,12 @@ class Settings:
     scan_top: bool = True
     scan_bottom: bool = True
 
+    # Fuente de subtítulos: "screen" (captura + OCR) o "firetv" (YouTube en un
+    # Fire TV por ADB, ver capture/firetv.py).
+    capture_source: str = "screen"
+    firetv_address: str = ""  # IP del Fire TV (depuración ADB activada)
+    adb_path: str = ""  # vacío: se busca adb.exe en el PATH y en el SDK de Android
+
     # OCR / detección de subtítulos
     # "auto": según source_language (en-US / es-ES). Se puede forzar una etiqueta.
     ocr_language: str = "auto"
