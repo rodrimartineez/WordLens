@@ -49,6 +49,21 @@ No necesitas tener Microsoft Word. WordLens crea el documento `.docx` por su cue
 
 Pulsa **Watch on Fire TV**: la primera vez te pide la IP del Fire TV, empieza la sesión y la ventana se esconde en la bandeja. Hace falta tener activada la **Depuración ADB** en el Fire TV y `adb.exe` (Android platform-tools) en el PC. WordLens pregunta al Fire TV qué vídeo suena y por qué segundo va, descarga los subtítulos de ese vídeo de YouTube y te los va pasando según avanzas. No hace capturas. Funciona con la app oficial de YouTube y con SmartTube; los subtítulos de Netflix, Disney+ o Prime no son públicos.
 
+## Sin PC: la app de Fire TV
+
+La carpeta `firetv/` es una app pequeña para el Fire Stick que hace lo mismo sin ordenador: sigue el vídeo de la app oficial de YouTube, envía las frases a la web de estudio (que extrae y traduce el vocabulario de nivel B2 o más) y arranca sola al encender la tele. Se maneja desde el móvil.
+
+En `firetv/local.properties` van `sdk.dir`, `espikinUrl` y `tvKey` (la clave que la web acepta). Para instalarla, con la depuración ADB activada en el Fire TV:
+
+```powershell
+cd firetv; .\gradlew testDebugUnitTest assembleDebug
+adb connect IP_DEL_FIRE_TV
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell cmd notification allow_listener com.wordlens.tv/com.wordlens.tv.ListenerService
+```
+
+El permiso de notificaciones es lo que deja a la app saber qué vídeo suena. Usa [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) (GPL v3) para los subtítulos, así que `firetv/` se distribuye con esa licencia.
+
 ## Cómo funciona por dentro
 
 ```text

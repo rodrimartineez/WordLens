@@ -21,3 +21,7 @@ dist/
 
 # Registros (en cualquier carpeta)
 *.log
+
+# App de Fire TV
+firetv/.gradle/
+firetv/local.properties

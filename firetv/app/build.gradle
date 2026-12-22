@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application'
+}
+
+// La dirección de Espikin y la clave de la tele van en local.properties, fuera del repositorio.
+def secrets = new Properties()
+rootProject.file('local.properties').withInputStream { secrets.load(it) }
+
+android {
+    buildFeatures {
+        buildConfig true
+    }
+    namespace 'com.wordlens.tv'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.wordlens.tv'
+        minSdk 28
+        targetSdk 28 // Fire OS 7 = Android 9
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'ESPIKIN_URL', "\"${secrets.getProperty('espikinUrl', '')}\""
+        buildConfigField 'String', 'TV_KEY', "\"${secrets.getProperty('tvKey', '')}\""
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled true // NewPipeExtractor en Android < 13
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.27.2'
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
+}
